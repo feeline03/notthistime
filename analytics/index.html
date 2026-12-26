@@ -3,161 +3,685 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Analytics Dashboard - Not This Time</title>
+    <title>Nobinge（我忍住啦）· 匿名数据看板</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
-        body { background-color: #f8fafc; }
-        .glass-card { background: white; border-radius: 16px; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1); padding: 24px; }
+        body {
+            background-color: #FAF6EE;
+            color: #2C2924;
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Rounded", "PingFang SC", "Helvetica Neue", sans-serif;
+        }
+        .card {
+            background: rgba(255, 255, 255, 0.88);
+            border: 1px solid rgba(44, 41, 36, 0.08);
+            border-radius: 20px;
+            box-shadow: 0 4px 16px rgba(44, 41, 36, 0.04);
+        }
+        .chip-active {
+            background-color: #3F8A55;
+            color: #FFFFFF;
+            border-color: #3F8A55;
+        }
+        .chip-idle {
+            background-color: #FFFFFF;
+            color: #5C5446;
+            border-color: rgba(44, 41, 36, 0.12);
+        }
     </style>
 </head>
-<body class="p-8">
-    <div class="max-w-6xl mx-auto">
-        <header class="flex justify-between items-center mb-10">
-            <div>
-                <h1 class="text-3xl font-bold text-slate-800 tracking-tight">Not This Time</h1>
-                <p class="text-slate-500 mt-1">Real-time Conversion Analytics</p>
+<body class="min-h-screen p-4 md:p-8">
+    <div class="max-w-7xl mx-auto space-y-6">
+        <!-- Header & Controls -->
+        <header class="card p-5 md:p-6">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                <div>
+                    <div class="flex items-center gap-3 flex-wrap">
+                        <h1 class="text-2xl md:text-3xl font-bold tracking-tight text-[#2C2924]">Nobinge（我忍住啦）</h1>
+                        <span id="statusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-stone-100 text-stone-600">
+                            <span id="statusDot" class="w-2 h-2 rounded-full bg-stone-400"></span>
+                            <span id="statusText">连接中…</span>
+                        </span>
+                    </div>
+                    <p class="text-sm text-[#5C5446] mt-1">匿名产品指标看板 · 仅聚合最小化事件与版本号，不含标签、感受与个人身份</p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2 text-xs">
+                    <span class="text-[#7A7163]" id="lastUpdated">最后更新：--</span>
+                    <button id="refreshBtn" onclick="fetchData()" class="px-3 py-1.5 rounded-full border border-[#3F8A55]/30 bg-[#3F8A55]/10 text-[#2E6B40] font-medium hover:bg-[#3F8A55]/20 transition">
+                        刷新数据
+                    </button>
+                    <button id="previewBtn" onclick="loadDemoData()" class="hidden px-3 py-1.5 rounded-full border border-amber-300 bg-amber-50 text-amber-800 font-medium hover:bg-amber-100 transition">
+                        预览示例数据
+                    </button>
+                </div>
             </div>
-            <div class="flex items-center space-x-4">
-                <input type="date" id="startDate" class="border rounded p-2 text-sm text-slate-600 bg-white" onchange="fetchData()">
-                <span class="text-slate-400">to</span>
-                <input type="date" id="endDate" class="border rounded p-2 text-sm text-slate-600 bg-white" onchange="fetchData()">
-                <div class="text-sm text-slate-400 ml-4" id="lastUpdated">Last updated: --</div>
+
+            <!-- Filter Bar -->
+            <div class="mt-5 pt-4 border-t border-stone-200/70 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-2">
+                    <button data-range="today" onclick="applyQuickRange('today')" class="range-btn chip-idle px-3 py-1.5 rounded-full border text-xs font-medium transition">今天</button>
+                    <button data-range="7" onclick="applyQuickRange('7')" class="range-btn chip-idle px-3 py-1.5 rounded-full border text-xs font-medium transition">近 7 天</button>
+                    <button data-range="14" onclick="applyQuickRange('14')" class="range-btn chip-active px-3 py-1.5 rounded-full border text-xs font-medium transition">近 14 天</button>
+                    <button data-range="30" onclick="applyQuickRange('30')" class="range-btn chip-idle px-3 py-1.5 rounded-full border text-xs font-medium transition">近 30 天</button>
+                    <button data-range="all" onclick="applyQuickRange('all')" class="range-btn chip-idle px-3 py-1.5 rounded-full border text-xs font-medium transition">全部</button>
+                    <div class="flex items-center gap-1.5 ml-1">
+                        <input type="date" id="startDate" class="border border-stone-200 rounded-lg px-2.5 py-1 text-xs bg-white text-[#2C2924]" onchange="onCustomDateChange()">
+                        <span class="text-xs text-stone-400">至</span>
+                        <input type="date" id="endDate" class="border border-stone-200 rounded-lg px-2.5 py-1 text-xs bg-white text-[#2C2924]" onchange="onCustomDateChange()">
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <label class="flex items-center gap-1.5 text-xs text-[#5C5446]">
+                        <span>版本</span>
+                        <select id="versionSelect" onchange="fetchData()" class="border border-stone-200 rounded-lg px-2.5 py-1 text-xs bg-white text-[#2C2924]">
+                            <option value="all">全部版本</option>
+                        </select>
+                    </label>
+                    <label class="flex items-center gap-1.5 text-xs text-[#5C5446]">
+                        <span>时段口径</span>
+                        <select id="hourModeSelect" onchange="fetchData()" class="border border-stone-200 rounded-lg px-2.5 py-1 text-xs bg-white text-[#2C2924]">
+                            <option value="client_local">用户本地时段</option>
+                            <option value="dashboard_tz">看板当前时区</option>
+                        </select>
+                    </label>
+                </div>
+            </div>
+            <div id="errorBanner" class="hidden mt-3 px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex flex-wrap items-center justify-between gap-2">
+                <span id="errorMessage">暂时无法连接统计接口，当前展示为空态。</span>
+                <span class="text-[11px] text-rose-600" id="endpointHint"></span>
+            </div>
+            <div id="demoBanner" class="hidden mt-3 px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-center justify-between">
+                <span>当前为示例预览数据（非真实线上数据）。点击“刷新数据”可重新请求接口。</span>
             </div>
         </header>
 
-        <!-- KPI Grid -->
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-            <div class="glass-card">
-                <h3 class="text-sm font-medium text-slate-500">Total Users</h3>
-                <p class="text-3xl font-bold text-slate-800 mt-2" id="kpi-total">0</p>
+        <!-- KPI Summary Cards -->
+        <section class="grid grid-cols-2 lg:grid-cols-5 gap-4">
+            <div class="card p-4 md:p-5">
+                <div class="text-xs font-medium text-[#7A7163]">新增用户</div>
+                <div class="text-2xl md:text-3xl font-bold mt-2 tabular-nums" id="kpi-new-users">0</div>
+                <div class="text-[11px] text-[#7A7163] mt-1">first_open 去重安装</div>
             </div>
-            <div class="glass-card">
-                <h3 class="text-sm font-medium text-slate-500">Pro Users (Lifetime)</h3>
-                <p class="text-3xl font-bold text-amber-500 mt-2" id="kpi-pro">0</p>
+            <div class="card p-4 md:p-5">
+                <div class="text-xs font-medium text-[#7A7163]">活跃 / 回访用户</div>
+                <div class="text-2xl md:text-3xl font-bold mt-2 tabular-nums"><span id="kpi-active-users">0</span></div>
+                <div class="text-[11px] text-[#7A7163] mt-1">回访 <span id="kpi-returning-users" class="font-semibold text-[#2C2924]">0</span> · 打开 <span id="kpi-app-opens">0</span> 次</div>
             </div>
-            <div class="glass-card">
-                <h3 class="text-sm font-medium text-slate-500">Overall Conversion Rate</h3>
-                <p class="text-3xl font-bold text-blue-600 mt-2" id="kpi-rate">0%</p>
+            <div class="card p-4 md:p-5">
+                <div class="text-xs font-medium text-[#7A7163]">练习完成率</div>
+                <div class="text-2xl md:text-3xl font-bold mt-2 text-[#3F8A55] tabular-nums" id="kpi-completion-rate">0%</div>
+                <div class="text-[11px] text-[#7A7163] mt-1">开始 <span id="kpi-starts">0</span> · 完成 <span id="kpi-completes">0</span> · 放弃 <span id="kpi-abandons">0</span></div>
             </div>
-            <div class="glass-card">
-                <h3 class="text-sm font-medium text-slate-500">App Launches</h3>
-                <p class="text-3xl font-bold text-slate-800 mt-2" id="kpi-launches">0</p>
+            <div class="card p-4 md:p-5">
+                <div class="text-xs font-medium text-[#7A7163]">首次购买转化</div>
+                <div class="text-2xl md:text-3xl font-bold mt-2 text-[#2563EB] tabular-nums" id="kpi-purchase-initial">0</div>
+                <div class="text-[11px] text-[#7A7163] mt-1">续订 <span id="kpi-purchase-renewal">0</span> · 恢复 <span id="kpi-purchase-restore">0</span>（不重复计入）</div>
             </div>
-        </div>
+            <div class="card p-4 md:p-5 col-span-2 lg:col-span-1">
+                <div class="text-xs font-medium text-[#7A7163]">来看望 / 阶段跃迁</div>
+                <div class="text-2xl md:text-3xl font-bold mt-2 tabular-nums" id="kpi-no-session">0</div>
+                <div class="text-[11px] text-[#7A7163] mt-1">芽 <span id="kpi-stage-sprout">0</span> · 小小的我 <span id="kpi-stage-little">0</span> · 树屋 <span id="kpi-stage-cozy">0</span></div>
+            </div>
+        </section>
 
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
-            <!-- Funnel Chart -->
-            <div class="glass-card">
-                <h2 class="text-xl font-semibold text-slate-800 mb-6">Purchase Funnel</h2>
+        <!-- Daily Trends -->
+        <section class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+            <div class="card p-5 md:p-6">
+                <div class="flex items-center justify-between mb-4">
+                    <div>
+                        <h2 class="text-base md:text-lg font-semibold">每日用户与练习趋势</h2>
+                        <p class="text-xs text-[#7A7163]">按日统计 DAU、新增、练习开始 / 完成 / 放弃</p>
+                    </div>
+                </div>
+                <div class="relative h-64">
+                    <canvas id="dailyUsageChart"></canvas>
+                </div>
+            </div>
+
+            <div class="card p-5 md:p-6">
+                <div class="flex items-center justify-between mb-4">
+                    <div>
+                        <h2 class="text-base md:text-lg font-semibold">每日付费与购买类型</h2>
+                        <p class="text-xs text-[#7A7163]">付费页曝光、购买点击、首次购买 / 续订 / 恢复</p>
+                    </div>
+                </div>
+                <div class="relative h-64">
+                    <canvas id="dailyPurchaseChart"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <!-- Time of Day & 24-Hour Distribution -->
+        <section class="card p-5 md:p-6 space-y-5">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+                <div>
+                    <h2 class="text-base md:text-lg font-semibold">每个时间段数据（4 大时段 + 24 小时）</h2>
+                    <p class="text-xs text-[#7A7163]" id="hourModeDesc">按用户设备本地小时统计，识别冲动与练习高峰时段</p>
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                    <button data-metric="interventionStarts" onclick="setHourlyMetric('interventionStarts')" class="hour-metric-btn chip-active px-2.5 py-1 rounded-full border text-xs font-medium">练习开始</button>
+                    <button data-metric="interventionCompletes" onclick="setHourlyMetric('interventionCompletes')" class="hour-metric-btn chip-idle px-2.5 py-1 rounded-full border text-xs font-medium">练习完成</button>
+                    <button data-metric="interventionAbandons" onclick="setHourlyMetric('interventionAbandons')" class="hour-metric-btn chip-idle px-2.5 py-1 rounded-full border text-xs font-medium">练习放弃</button>
+                    <button data-metric="appOpens" onclick="setHourlyMetric('appOpens')" class="hour-metric-btn chip-idle px-2.5 py-1 rounded-full border text-xs font-medium">App 打开</button>
+                    <button data-metric="paywallViews" onclick="setHourlyMetric('paywallViews')" class="hour-metric-btn chip-idle px-2.5 py-1 rounded-full border text-xs font-medium">付费页曝光</button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3" id="timeBucketsGrid"></div>
+
+            <div class="relative h-64">
+                <canvas id="hourlyChart"></canvas>
+            </div>
+        </section>
+
+        <!-- Funnel & Diagnostics -->
+        <section class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+            <div class="card p-5 md:p-6 xl:col-span-2">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                    <div>
+                        <h2 class="text-base md:text-lg font-semibold">核心转化漏斗</h2>
+                        <p class="text-xs text-[#7A7163]">首次购买按 transaction_id 去重，不包含续订与恢复购买</p>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <button data-funnel="users" onclick="setFunnelMode('users')" class="funnel-mode-btn chip-active px-2.5 py-1 rounded-full border text-xs font-medium">按去重人数</button>
+                        <button data-funnel="events" onclick="setFunnelMode('events')" class="funnel-mode-btn chip-idle px-2.5 py-1 rounded-full border text-xs font-medium">按事件次数</button>
+                    </div>
+                </div>
                 <div class="relative h-64">
                     <canvas id="funnelChart"></canvas>
                 </div>
+                <div id="funnelRates" class="mt-4 flex flex-wrap gap-2 text-[11px] text-[#5C5446]"></div>
             </div>
 
-            <!-- A/B Test Results -->
-            <div class="glass-card">
-                <h2 class="text-xl font-semibold text-slate-800 mb-6">A/B Test (Paywall Clicks)</h2>
-                <div class="relative h-64">
-                    <canvas id="abChart"></canvas>
+            <div class="card p-5 md:p-6 space-y-5">
+                <div>
+                    <h2 class="text-base font-semibold">放弃原因分布</h2>
+                    <div class="relative h-36 mt-2">
+                        <canvas id="abandonChart"></canvas>
+                    </div>
+                </div>
+                <div class="pt-3 border-t border-stone-200/70 grid grid-cols-2 gap-3 text-xs">
+                    <div>
+                        <div class="text-[#7A7163] font-medium mb-1.5">时长偏好</div>
+                        <ul class="space-y-1 text-[#2C2924]" id="durationList"></ul>
+                    </div>
+                    <div>
+                        <div class="text-[#7A7163] font-medium mb-1.5">购买方案（首购+续订）</div>
+                        <ul class="space-y-1 text-[#2C2924]" id="planList"></ul>
+                    </div>
                 </div>
             </div>
-        </div>
+        </section>
+
+        <!-- Daily Detail Table -->
+        <section class="card p-5 md:p-6">
+            <div class="flex items-center justify-between mb-4">
+                <div>
+                    <h2 class="text-base md:text-lg font-semibold">每日明细表</h2>
+                    <p class="text-xs text-[#7A7163]">日期倒序展示，便于核对每天的新增、活跃、练习完成率与购买转化</p>
+                </div>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-xs text-left whitespace-nowrap">
+                    <thead class="text-[#7A7163] border-b border-stone-200">
+                        <tr>
+                            <th class="py-2.5 pr-4 font-medium">日期</th>
+                            <th class="py-2.5 px-3 font-medium text-right">新增</th>
+                            <th class="py-2.5 px-3 font-medium text-right">DAU</th>
+                            <th class="py-2.5 px-3 font-medium text-right">打开</th>
+                            <th class="py-2.5 px-3 font-medium text-right">开始</th>
+                            <th class="py-2.5 px-3 font-medium text-right">完成</th>
+                            <th class="py-2.5 px-3 font-medium text-right">放弃</th>
+                            <th class="py-2.5 px-3 font-medium text-right">完成率</th>
+                            <th class="py-2.5 px-3 font-medium text-right">来看望</th>
+                            <th class="py-2.5 px-3 font-medium text-right">付费页</th>
+                            <th class="py-2.5 px-3 font-medium text-right">点击</th>
+                            <th class="py-2.5 px-3 font-medium text-right">首购</th>
+                            <th class="py-2.5 px-3 font-medium text-right">续订</th>
+                            <th class="py-2.5 pl-3 font-medium text-right">恢复</th>
+                        </tr>
+                    </thead>
+                    <tbody id="dailyTableBody" class="divide-y divide-stone-100 tabular-nums"></tbody>
+                </table>
+            </div>
+        </section>
     </div>
 
     <script>
-        // CHANGE THIS URL TO YOUR SERVER IP OR DOMAIN LATER
-        const API_URL = 'https://moodrhythm.app/notthistime/analytics/api/v1/dashboard/stats';
-        
-        let funnelChartInstance = null;
-        let abChartInstance = null;
+        const DEFAULT_API_URL = 'https://berryarcade.com/notthistime/analytics/api/v1/dashboard/stats';
+        const urlParams = new URLSearchParams(window.location.search);
+        const API_URL = urlParams.get('api') || DEFAULT_API_URL;
 
-        async function fetchData() {
-            try {
-                const startDate = document.getElementById('startDate').value;
-                const endDate = document.getElementById('endDate').value;
-                
-                let url = API_URL;
-                const params = new URLSearchParams();
-                if (startDate) params.append('startDate', startDate);
-                if (endDate) params.append('endDate', endDate);
-                
-                if (params.toString()) {
-                    url += '?' + params.toString();
-                }
-                
-                const response = await fetch(url);
-                if (!response.ok) throw new Error('Network response was not ok');
-                const data = await response.json();
-                updateUI(data);
-            } catch (error) {
-                console.error('Failed to fetch stats:', error);
-                // Fallback mock data for testing UI when backend is offline
-                updateUI({
-                    totalUsers: 1542,
-                    proUsers: 120,
-                    funnel: {
-                        app_launch: 1542,
-                        view_home: 1400,
-                        view_food_page: 1300,
-                        view_countdown_page: 1200,
-                        intervention_complete: 1000,
-                        view_feedback_page: 950,
-                        view_result_page: 900,
-                        paywall_view: 850,
-                        paywall_purchase_click: 310,
-                        paywall_purchase_success: 120
-                    },
-                    abTest: { variantA: 180, variantB: 130 },
-                    timestamp: new Date()
-                });
+        let currentRangeMode = '14';
+        let currentHourlyMetric = 'interventionStarts';
+        let currentFunnelMode = 'users';
+        let latestData = null;
+
+        let dailyUsageChart = null;
+        let dailyPurchaseChart = null;
+        let hourlyChart = null;
+        let funnelChart = null;
+        let abandonChart = null;
+
+        function formatLocalDateKey(date) {
+            const y = date.getFullYear();
+            const m = String(date.getMonth() + 1).padStart(2, '0');
+            const d = String(date.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+
+        function setRangeButtonStyles(activeKey) {
+            document.querySelectorAll('.range-btn').forEach((btn) => {
+                const isActive = btn.dataset.range === activeKey;
+                btn.classList.toggle('chip-active', isActive);
+                btn.classList.toggle('chip-idle', !isActive);
+            });
+        }
+
+        function applyQuickRange(rangeKey) {
+            currentRangeMode = rangeKey;
+            setRangeButtonStyles(rangeKey);
+            if (rangeKey === 'all') {
+                document.getElementById('startDate').value = '';
+                document.getElementById('endDate').value = '';
+            } else {
+                const end = new Date();
+                const start = new Date();
+                const days = rangeKey === 'today' ? 0 : Number(rangeKey) - 1;
+                start.setDate(end.getDate() - days);
+                document.getElementById('startDate').value = formatLocalDateKey(start);
+                document.getElementById('endDate').value = formatLocalDateKey(end);
+            }
+            fetchData();
+        }
+
+        function onCustomDateChange() {
+            currentRangeMode = 'custom';
+            setRangeButtonStyles('');
+            fetchData();
+        }
+
+        function setHourlyMetric(metric) {
+            currentHourlyMetric = metric;
+            document.querySelectorAll('.hour-metric-btn').forEach((btn) => {
+                const active = btn.dataset.metric === metric;
+                btn.classList.toggle('chip-active', active);
+                btn.classList.toggle('chip-idle', !active);
+            });
+            if (latestData) renderHourly(latestData);
+        }
+
+        function setFunnelMode(mode) {
+            currentFunnelMode = mode;
+            document.querySelectorAll('.funnel-mode-btn').forEach((btn) => {
+                const active = btn.dataset.funnel === mode;
+                btn.classList.toggle('chip-active', active);
+                btn.classList.toggle('chip-idle', !active);
+            });
+            if (latestData) renderFunnel(latestData);
+        }
+
+        function setStatus(state, message) {
+            const badge = document.getElementById('statusBadge');
+            const dot = document.getElementById('statusDot');
+            const text = document.getElementById('statusText');
+            const errBanner = document.getElementById('errorBanner');
+            const demoBanner = document.getElementById('demoBanner');
+            const previewBtn = document.getElementById('previewBtn');
+
+            text.textContent = message;
+            if (state === 'online') {
+                badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700';
+                dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+                errBanner.classList.add('hidden');
+                demoBanner.classList.add('hidden');
+                previewBtn.classList.add('hidden');
+            } else if (state === 'demo') {
+                badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-amber-50 text-amber-800';
+                dot.className = 'w-2 h-2 rounded-full bg-amber-500';
+                errBanner.classList.add('hidden');
+                demoBanner.classList.remove('hidden');
+                previewBtn.classList.add('hidden');
+            } else {
+                badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-rose-50 text-rose-700';
+                dot.className = 'w-2 h-2 rounded-full bg-rose-500';
+                errBanner.classList.remove('hidden');
+                demoBanner.classList.add('hidden');
+                previewBtn.classList.remove('hidden');
+                document.getElementById('endpointHint').textContent = API_URL;
             }
         }
 
-        function updateUI(data) {
-            // Update KPIs
-            document.getElementById('kpi-total').innerText = data.totalUsers.toLocaleString();
-            document.getElementById('kpi-pro').innerText = data.proUsers.toLocaleString();
-            const rate = data.totalUsers > 0 ? ((data.proUsers / data.totalUsers) * 100).toFixed(1) : 0;
-            document.getElementById('kpi-rate').innerText = `${rate}%`;
-            document.getElementById('kpi-launches').innerText = data.funnel.app_launch.toLocaleString();
-            
-            document.getElementById('lastUpdated').innerText = `Last updated: ${new Date(data.timestamp).toLocaleTimeString()}`;
+        function emptyData() {
+            const end = new Date();
+            const daily = [];
+            for (let i = 13; i >= 0; i--) {
+                const d = new Date(end);
+                d.setDate(end.getDate() - i);
+                daily.push({
+                    date: formatLocalDateKey(d), dau: 0, newUsers: 0, appOpens: 0,
+                    interventionStarts: 0, interventionCompletes: 0, interventionAbandons: 0,
+                    paywallViews: 0, purchaseClicks: 0, purchaseInitial: 0, purchaseRenewal: 0,
+                    purchaseRestore: 0, noSessionOpens: 0
+                });
+            }
+            const hourly = Array.from({ length: 24 }, (_, hour) => ({
+                hour, label: `${String(hour).padStart(2, '0')}:00`,
+                appOpens: 0, interventionStarts: 0, interventionCompletes: 0,
+                interventionAbandons: 0, paywallViews: 0, purchaseInitial: 0
+            }));
+            return {
+                range: { hourMode: document.getElementById('hourModeSelect').value },
+                availableVersions: [],
+                summary: {
+                    newUsers: 0, activeUsers: 0, returningUsers: 0, appOpens: 0,
+                    interventionStarts: 0, interventionStartUsers: 0,
+                    interventionCompletes: 0, interventionCompleteUsers: 0,
+                    interventionAbandons: 0, completionRate: 0,
+                    paywallViews: 0, paywallViewUsers: 0,
+                    purchaseClicks: 0, purchaseClickUsers: 0,
+                    purchases: { initial: 0, renewal: 0, restore: 0, initialUsers: 0, byPlan: { yearly: 0, monthly: 0, lifetime: 0 } },
+                    stageReached: { sprout: 0, little_me: 0, cozy_home: 0 },
+                    noSessionOpens: 0,
+                    abandonReasons: { gave_in: 0, interrupted: 0, companion_short_exit: 0 },
+                    durationBreakdown: { three_minutes: 0, five_minutes: 0, ten_minutes: 0, companion: 0 }
+                },
+                funnel: {
+                    events: { first_open: 0, app_open: 0, intervention_start: 0, intervention_complete: 0, intervention_abandon: 0, paywall_view: 0, purchase_click: 0, purchase_success_initial: 0 },
+                    users: { first_open: 0, app_open: 0, intervention_start: 0, intervention_complete: 0, intervention_abandon: 0, paywall_view: 0, purchase_click: 0, purchase_success_initial: 0 }
+                },
+                daily,
+                hourly,
+                timeBuckets: [
+                    { key: 'late_night', label: '深夜', range: '00:00–06:00', appOpens: 0, interventionStarts: 0, interventionCompletes: 0, completionRate: 0 },
+                    { key: 'morning', label: '上午', range: '06:00–12:00', appOpens: 0, interventionStarts: 0, interventionCompletes: 0, completionRate: 0 },
+                    { key: 'afternoon', label: '下午', range: '12:00–18:00', appOpens: 0, interventionStarts: 0, interventionCompletes: 0, completionRate: 0 },
+                    { key: 'evening', label: '晚间', range: '18:00–24:00', appOpens: 0, interventionStarts: 0, interventionCompletes: 0, completionRate: 0 }
+                ],
+                timestamp: new Date().toISOString()
+            };
+        }
 
-            // Render Funnel Chart
-            const ctxFunnel = document.getElementById('funnelChart').getContext('2d');
-            if (funnelChartInstance) funnelChartInstance.destroy();
-            funnelChartInstance = new Chart(ctxFunnel, {
+        function loadDemoData() {
+            const d = emptyData();
+            d.availableVersions = ['1.2.0', '1.2.1'];
+            d.daily = d.daily.map((row, i) => {
+                const base = 12 + (i % 5) * 4;
+                const starts = base + (i > 8 ? 10 : 4);
+                const completes = Math.round(starts * 0.72);
+                const abandons = starts - completes;
+                return {
+                    ...row,
+                    newUsers: 4 + (i % 4),
+                    dau: base + 6,
+                    appOpens: (base + 6) * 2,
+                    interventionStarts: starts,
+                    interventionCompletes: completes,
+                    interventionAbandons: abandons,
+                    paywallViews: Math.round(base * 0.5),
+                    purchaseClicks: Math.round(base * 0.16),
+                    purchaseInitial: i % 3 === 0 ? 2 : 1,
+                    purchaseRenewal: i % 4 === 0 ? 1 : 0,
+                    purchaseRestore: i % 6 === 0 ? 1 : 0,
+                    noSessionOpens: Math.round(base * 0.35)
+                };
+            });
+            const hourWeights = [3, 2, 1, 1, 1, 2, 5, 7, 8, 9, 10, 12, 11, 10, 9, 11, 13, 15, 19, 24, 28, 34, 30, 16];
+            d.hourly = hourWeights.map((w, hour) => ({
+                hour, label: `${String(hour).padStart(2, '0')}:00`,
+                appOpens: w * 2,
+                interventionStarts: w,
+                interventionCompletes: Math.round(w * 0.72),
+                interventionAbandons: Math.max(0, w - Math.round(w * 0.72)),
+                paywallViews: Math.round(w * 0.35),
+                purchaseInitial: hour >= 20 ? 1 : 0
+            }));
+            const sumBucket = (start, end, key, label, range) => {
+                const slice = d.hourly.slice(start, end);
+                const appOpens = slice.reduce((a, b) => a + b.appOpens, 0);
+                const interventionStarts = slice.reduce((a, b) => a + b.interventionStarts, 0);
+                const interventionCompletes = slice.reduce((a, b) => a + b.interventionCompletes, 0);
+                return {
+                    key, label, range, appOpens, interventionStarts, interventionCompletes,
+                    completionRate: interventionStarts ? Number(((interventionCompletes / interventionStarts) * 100).toFixed(1)) : 0
+                };
+            };
+            d.timeBuckets = [
+                sumBucket(0, 6, 'late_night', '深夜', '00:00–06:00'),
+                sumBucket(6, 12, 'morning', '上午', '06:00–12:00'),
+                sumBucket(12, 18, 'afternoon', '下午', '12:00–18:00'),
+                sumBucket(18, 24, 'evening', '晚间', '18:00–24:00')
+            ];
+            const totalStarts = d.daily.reduce((a, b) => a + b.interventionStarts, 0);
+            const totalCompletes = d.daily.reduce((a, b) => a + b.interventionCompletes, 0);
+            const totalAbandons = d.daily.reduce((a, b) => a + b.interventionAbandons, 0);
+            const totalInitial = d.daily.reduce((a, b) => a + b.purchaseInitial, 0);
+            d.summary = {
+                newUsers: d.daily.reduce((a, b) => a + b.newUsers, 0),
+                activeUsers: 186,
+                returningUsers: 94,
+                appOpens: d.daily.reduce((a, b) => a + b.appOpens, 0),
+                interventionStarts: totalStarts,
+                interventionStartUsers: 142,
+                interventionCompletes: totalCompletes,
+                interventionCompleteUsers: 118,
+                interventionAbandons: totalAbandons,
+                completionRate: Number(((totalCompletes / totalStarts) * 100).toFixed(1)),
+                paywallViews: d.daily.reduce((a, b) => a + b.paywallViews, 0),
+                paywallViewUsers: 84,
+                purchaseClicks: d.daily.reduce((a, b) => a + b.purchaseClicks, 0),
+                purchaseClickUsers: 33,
+                purchases: {
+                    initial: totalInitial,
+                    renewal: d.daily.reduce((a, b) => a + b.purchaseRenewal, 0),
+                    restore: d.daily.reduce((a, b) => a + b.purchaseRestore, 0),
+                    initialUsers: totalInitial,
+                    byPlan: { yearly: 15, monthly: 7, lifetime: 0 }
+                },
+                stageReached: { sprout: 32, little_me: 11, cozy_home: 2 },
+                noSessionOpens: d.daily.reduce((a, b) => a + b.noSessionOpens, 0),
+                abandonReasons: { gave_in: Math.round(totalAbandons * 0.55), interrupted: Math.round(totalAbandons * 0.25), companion_short_exit: Math.round(totalAbandons * 0.20) },
+                durationBreakdown: { three_minutes: Math.round(totalStarts * 0.52), five_minutes: Math.round(totalStarts * 0.22), ten_minutes: Math.round(totalStarts * 0.14), companion: Math.round(totalStarts * 0.12) }
+            };
+            d.funnel = {
+                events: {
+                    first_open: d.summary.newUsers, app_open: d.summary.appOpens,
+                    intervention_start: totalStarts, intervention_complete: totalCompletes,
+                    intervention_abandon: totalAbandons, paywall_view: d.summary.paywallViews,
+                    purchase_click: d.summary.purchaseClicks, purchase_success_initial: totalInitial
+                },
+                users: {
+                    first_open: d.summary.newUsers, app_open: 186,
+                    intervention_start: 142, intervention_complete: 118,
+                    intervention_abandon: 61, paywall_view: 84,
+                    purchase_click: 33, purchase_success_initial: totalInitial
+                }
+            };
+            latestData = d;
+            setStatus('demo', '示例预览');
+            renderAll(d);
+        }
+
+        async function fetchData() {
+            const params = new URLSearchParams();
+            const startDate = document.getElementById('startDate').value;
+            const endDate = document.getElementById('endDate').value;
+            const version = document.getElementById('versionSelect').value;
+            const hourMode = document.getElementById('hourModeSelect').value;
+
+            if (currentRangeMode === 'all') {
+                params.set('range', 'all');
+            } else {
+                if (startDate) params.set('startDate', startDate);
+                if (endDate) params.set('endDate', endDate);
+            }
+            params.set('tzOffset', String(new Date().getTimezoneOffset()));
+            params.set('hourMode', hourMode);
+            if (version && version !== 'all') params.set('appVersion', version);
+
+            const url = `${API_URL}?${params.toString()}`;
+            try {
+                const res = await fetch(url);
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                latestData = data;
+                setStatus('online', '已连接线上');
+                renderAll(data);
+            } catch (err) {
+                console.error('Failed to fetch dashboard stats:', err);
+                document.getElementById('errorMessage').textContent = `连接统计接口失败（${err.message || '网络不可达'}），已显示空态避免误导。`;
+                setStatus('offline', '连接失败');
+                const blank = emptyData();
+                latestData = blank;
+                renderAll(blank);
+            }
+        }
+
+        function updateVersionOptions(versions) {
+            const select = document.getElementById('versionSelect');
+            const current = select.value;
+            const existing = Array.from(select.options).map((o) => o.value).join(',');
+            const nextList = ['all', ...(versions || [])];
+            if (existing === nextList.join(',')) return;
+            select.innerHTML = '<option value="all">全部版本</option>' + (versions || [])
+                .map((v) => `<option value="${v}">${v}</option>`).join('');
+            if (nextList.includes(current)) select.value = current;
+        }
+
+        function renderAll(data) {
+            updateVersionOptions(data.availableVersions);
+            const s = data.summary || {};
+            const p = s.purchases || {};
+            const st = s.stageReached || {};
+
+            document.getElementById('kpi-new-users').textContent = (s.newUsers || 0).toLocaleString();
+            document.getElementById('kpi-active-users').textContent = (s.activeUsers || 0).toLocaleString();
+            document.getElementById('kpi-returning-users').textContent = (s.returningUsers || 0).toLocaleString();
+            document.getElementById('kpi-app-opens').textContent = (s.appOpens || 0).toLocaleString();
+            document.getElementById('kpi-completion-rate').textContent = `${s.completionRate || 0}%`;
+            document.getElementById('kpi-starts').textContent = (s.interventionStarts || 0).toLocaleString();
+            document.getElementById('kpi-completes').textContent = (s.interventionCompletes || 0).toLocaleString();
+            document.getElementById('kpi-abandons').textContent = (s.interventionAbandons || 0).toLocaleString();
+            document.getElementById('kpi-purchase-initial').textContent = (p.initial || 0).toLocaleString();
+            document.getElementById('kpi-purchase-renewal').textContent = (p.renewal || 0).toLocaleString();
+            document.getElementById('kpi-purchase-restore').textContent = (p.restore || 0).toLocaleString();
+            document.getElementById('kpi-no-session').textContent = (s.noSessionOpens || 0).toLocaleString();
+            document.getElementById('kpi-stage-sprout').textContent = st.sprout || 0;
+            document.getElementById('kpi-stage-little').textContent = st.little_me || 0;
+            document.getElementById('kpi-stage-cozy').textContent = st.cozy_home || 0;
+
+            document.getElementById('lastUpdated').textContent = `最后更新：${new Date(data.timestamp || Date.now()).toLocaleTimeString('zh-CN')}`;
+            document.getElementById('hourModeDesc').textContent = data.range && data.range.hourMode === 'dashboard_tz'
+                ? '按看板当前浏览器时区换算的 24 小时与 4 大时段分布'
+                : '按用户设备本地小时统计，识别冲动与练习高峰时段';
+
+            renderDailyCharts(data.daily || []);
+            renderHourly(data);
+            renderFunnel(data);
+            renderDiagnostics(s);
+            renderDailyTable(data.daily || []);
+        }
+
+        function renderDailyCharts(daily) {
+            const labels = daily.map((d) => d.date.slice(5));
+
+            const ctx1 = document.getElementById('dailyUsageChart').getContext('2d');
+            if (dailyUsageChart) dailyUsageChart.destroy();
+            dailyUsageChart = new Chart(ctx1, {
+                type: 'line',
+                data: {
+                    labels,
+                    datasets: [
+                        { label: '新增', data: daily.map((d) => d.newUsers), borderColor: '#0EA5E9', backgroundColor: '#0EA5E9', tension: 0.3, borderWidth: 2, pointRadius: 2 },
+                        { label: 'DAU', data: daily.map((d) => d.dau), borderColor: '#2C2924', backgroundColor: '#2C2924', tension: 0.3, borderWidth: 2, pointRadius: 2 },
+                        { label: '练习开始', data: daily.map((d) => d.interventionStarts), borderColor: '#6366F1', backgroundColor: '#6366F1', tension: 0.3, borderWidth: 2, pointRadius: 2 },
+                        { label: '练习完成', data: daily.map((d) => d.interventionCompletes), borderColor: '#3F8A55', backgroundColor: '#3F8A55', tension: 0.3, borderWidth: 2.5, pointRadius: 2 },
+                        { label: '练习放弃', data: daily.map((d) => d.interventionAbandons), borderColor: '#D97706', backgroundColor: '#D97706', tension: 0.3, borderWidth: 2, borderDash: [4, 4], pointRadius: 2 }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 11 } } } },
+                    scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+                }
+            });
+
+            const ctx2 = document.getElementById('dailyPurchaseChart').getContext('2d');
+            if (dailyPurchaseChart) dailyPurchaseChart.destroy();
+            dailyPurchaseChart = new Chart(ctx2, {
                 type: 'bar',
                 data: {
-                    labels: ['Launch', 'Home', 'Food', 'Countdown', 'Complete', 'Feedback', 'Result', 'Paywall', 'Paywall Click', 'Success'],
+                    labels,
+                    datasets: [
+                        { label: '付费页曝光', data: daily.map((d) => d.paywallViews), backgroundColor: 'rgba(148, 163, 184, 0.45)', borderRadius: 4 },
+                        { label: '购买点击', data: daily.map((d) => d.purchaseClicks), backgroundColor: 'rgba(59, 130, 246, 0.55)', borderRadius: 4 },
+                        { label: '首次购买', data: daily.map((d) => d.purchaseInitial), backgroundColor: '#3F8A55', borderRadius: 4 },
+                        { label: '续订', data: daily.map((d) => d.purchaseRenewal), backgroundColor: '#2563EB', borderRadius: 4 },
+                        { label: '恢复购买', data: daily.map((d) => d.purchaseRestore), backgroundColor: '#D97706', borderRadius: 4 }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 11 } } } },
+                    scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+                }
+            });
+        }
+
+        function renderHourly(data) {
+            const buckets = data.timeBuckets || [];
+            const maxBucketStarts = Math.max(0, ...buckets.map((b) => b.interventionStarts || 0));
+            const grid = document.getElementById('timeBucketsGrid');
+            grid.innerHTML = buckets.map((b) => {
+                const isPeak = maxBucketStarts > 0 && b.interventionStarts === maxBucketStarts;
+                return `
+                    <div class="rounded-2xl p-3.5 border ${isPeak ? 'bg-[#3F8A55]/10 border-[#3F8A55]/40' : 'bg-stone-50/80 border-stone-200/70'}">
+                        <div class="flex items-center justify-between">
+                            <span class="text-sm font-semibold text-[#2C2924]">${b.label}</span>
+                            ${isPeak ? '<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-[#3F8A55] text-white font-medium">高峰</span>' : ''}
+                        </div>
+                        <div class="text-[11px] text-[#7A7163] mt-0.5">${b.range}</div>
+                        <div class="mt-2.5 flex items-baseline justify-between">
+                            <span class="text-xl font-bold tabular-nums">${(b.interventionStarts || 0).toLocaleString()}</span>
+                            <span class="text-[11px] text-[#5C5446]">完成率 <strong class="text-[#3F8A55]">${b.completionRate || 0}%</strong></span>
+                        </div>
+                        <div class="text-[11px] text-[#7A7163] mt-0.5">打开 ${b.appOpens || 0} · 完成 ${b.interventionCompletes || 0}</div>
+                    </div>
+                `;
+            }).join('');
+
+            const metricLabels = {
+                interventionStarts: '练习开始',
+                interventionCompletes: '练习完成',
+                interventionAbandons: '练习放弃',
+                appOpens: 'App 打开',
+                paywallViews: '付费页曝光'
+            };
+            const metricColors = {
+                interventionStarts: '#3F8A55',
+                interventionCompletes: '#2E7D32',
+                interventionAbandons: '#D97706',
+                appOpens: '#6366F1',
+                paywallViews: '#2563EB'
+            };
+
+            const hourly = data.hourly || [];
+            const ctx = document.getElementById('hourlyChart').getContext('2d');
+            if (hourlyChart) hourlyChart.destroy();
+            hourlyChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: hourly.map((h) => h.label),
                     datasets: [{
-                        label: 'Users',
-                        data: [
-                            data.funnel.app_launch || 0,
-                            data.funnel.view_home || 0,
-                            data.funnel.view_food_page || 0,
-                            data.funnel.view_countdown_page || 0,
-                            data.funnel.intervention_complete || 0,
-                            data.funnel.view_feedback_page || 0,
-                            data.funnel.view_result_page || 0,
-                            data.funnel.paywall_view || 0,
-                            data.funnel.paywall_purchase_click || 0,
-                            data.funnel.paywall_purchase_success || 0
-                        ],
-                        backgroundColor: [
-                            'rgba(148, 163, 184, 0.5)', // Launch
-                            'rgba(148, 163, 184, 0.6)', // Home
-                            'rgba(148, 163, 184, 0.7)', // Food
-                            'rgba(96, 165, 250, 0.5)',  // Countdown
-                            'rgba(96, 165, 250, 0.6)',  // Complete
-                            'rgba(96, 165, 250, 0.7)',  // Feedback
-                            'rgba(96, 165, 250, 0.8)',  // Result
-                            'rgba(59, 130, 246, 0.8)',  // Paywall
-                            'rgba(245, 158, 11, 0.7)',  // Paywall Click
-                            'rgba(245, 158, 11, 1.0)'   // Success
-                        ],
-                        borderWidth: 0,
+                        label: metricLabels[currentHourlyMetric] || '次数',
+                        data: hourly.map((h) => h[currentHourlyMetric] || 0),
+                        backgroundColor: metricColors[currentHourlyMetric] || '#3F8A55',
                         borderRadius: 6
                     }]
                 },
@@ -165,40 +689,131 @@
                     responsive: true,
                     maintainAspectRatio: false,
                     plugins: { legend: { display: false } },
-                    scales: { y: { beginAtZero: true } }
+                    scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+                }
+            });
+        }
+
+        function renderFunnel(data) {
+            const source = (data.funnel && data.funnel[currentFunnelMode]) || {};
+            const steps = [
+                { key: 'first_open', label: '首次打开' },
+                { key: 'app_open', label: 'App 打开' },
+                { key: 'intervention_start', label: '开始练习' },
+                { key: 'intervention_complete', label: '完成练习' },
+                { key: 'paywall_view', label: '付费页曝光' },
+                { key: 'purchase_click', label: '点击购买' },
+                { key: 'purchase_success_initial', label: '首次购买' }
+            ];
+            const values = steps.map((st) => source[st.key] || 0);
+
+            const ctx = document.getElementById('funnelChart').getContext('2d');
+            if (funnelChart) funnelChart.destroy();
+            funnelChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: steps.map((st) => st.label),
+                    datasets: [{
+                        label: currentFunnelMode === 'users' ? '去重人数' : '事件次数',
+                        data: values,
+                        backgroundColor: ['#94A3B8', '#64748B', '#6366F1', '#3F8A55', '#3B82F6', '#F59E0B', '#15803D'],
+                        borderRadius: 8
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
                 }
             });
 
-            // Render A/B Test Chart
-            const ctxAB = document.getElementById('abChart').getContext('2d');
-            if (abChartInstance) abChartInstance.destroy();
-            abChartInstance = new Chart(ctxAB, {
+            const pct = (a, b) => (b > 0 ? `${((a / b) * 100).toFixed(1)}%` : '--');
+            const chips = [
+                `新用户激活（开始/首开）：${pct(source.intervention_start || 0, source.first_open || 0)}`,
+                `练习完成（完成/开始）：${pct(source.intervention_complete || 0, source.intervention_start || 0)}`,
+                `付费点击意愿（点击/曝光）：${pct(source.purchase_click || 0, source.paywall_view || 0)}`,
+                `购买转化（首购/点击）：${pct(source.purchase_success_initial || 0, source.purchase_click || 0)}`,
+                `曝光到首购：${pct(source.purchase_success_initial || 0, source.paywall_view || 0)}`
+            ];
+            document.getElementById('funnelRates').innerHTML = chips
+                .map((c) => `<span class="px-2.5 py-1 rounded-full bg-stone-100 border border-stone-200/70">${c}</span>`).join('');
+        }
+
+        function renderDiagnostics(summary) {
+            const ar = summary.abandonReasons || {};
+            const ctx = document.getElementById('abandonChart').getContext('2d');
+            if (abandonChart) abandonChart.destroy();
+            const vals = [ar.gave_in || 0, ar.interrupted || 0, ar.companion_short_exit || 0];
+            const total = vals.reduce((a, b) => a + b, 0);
+            abandonChart = new Chart(ctx, {
                 type: 'doughnut',
                 data: {
-                    labels: ['Variant A', 'Variant B'],
+                    labels: ['主动离开', '后台中断', '陪伴<1分钟退出'],
                     datasets: [{
-                        data: [data.abTest.variantA, data.abTest.variantB],
-                        backgroundColor: [
-                            'rgba(59, 130, 246, 0.8)',
-                            'rgba(245, 158, 11, 0.8)'
-                        ],
+                        data: total > 0 ? vals : [1],
+                        backgroundColor: total > 0 ? ['#D97706', '#64748B', '#94A3B8'] : ['#E7E5E4'],
                         borderWidth: 0
                     }]
                 },
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
-                    cutout: '70%',
+                    cutout: '64%',
                     plugins: {
-                        legend: { position: 'bottom' }
+                        legend: { position: 'right', labels: { boxWidth: 10, font: { size: 11 } } },
+                        tooltip: { enabled: total > 0 }
                     }
                 }
             });
+
+            const db = summary.durationBreakdown || {};
+            document.getElementById('durationList').innerHTML = `
+                <li class="flex justify-between"><span>3 分钟</span><span class="tabular-nums font-medium">${db.three_minutes || 0}</span></li>
+                <li class="flex justify-between"><span>5 分钟</span><span class="tabular-nums font-medium">${db.five_minutes || 0}</span></li>
+                <li class="flex justify-between"><span>10 分钟</span><span class="tabular-nums font-medium">${db.ten_minutes || 0}</span></li>
+                <li class="flex justify-between"><span>陪伴模式</span><span class="tabular-nums font-medium">${db.companion || 0}</span></li>
+            `;
+
+            const byPlan = (summary.purchases && summary.purchases.byPlan) || {};
+            document.getElementById('planList').innerHTML = `
+                <li class="flex justify-between"><span>年订阅</span><span class="tabular-nums font-medium">${byPlan.yearly || 0}</span></li>
+                <li class="flex justify-between"><span>月订阅</span><span class="tabular-nums font-medium">${byPlan.monthly || 0}</span></li>
+                <li class="flex justify-between"><span>历史买断</span><span class="tabular-nums font-medium">${byPlan.lifetime || 0}</span></li>
+            `;
         }
 
-        // Fetch initially and then every 30 seconds
-        fetchData();
-        setInterval(fetchData, 30000);
+        function renderDailyTable(daily) {
+            const tbody = document.getElementById('dailyTableBody');
+            const rows = [...daily].reverse();
+            tbody.innerHTML = rows.map((r) => {
+                const rate = r.interventionStarts > 0
+                    ? `${((r.interventionCompletes / r.interventionStarts) * 100).toFixed(1)}%`
+                    : '--';
+                return `
+                    <tr class="hover:bg-stone-50/80">
+                        <td class="py-2 pr-4 font-medium text-[#2C2924]">${r.date}</td>
+                        <td class="py-2 px-3 text-right">${r.newUsers}</td>
+                        <td class="py-2 px-3 text-right font-medium">${r.dau}</td>
+                        <td class="py-2 px-3 text-right">${r.appOpens}</td>
+                        <td class="py-2 px-3 text-right">${r.interventionStarts}</td>
+                        <td class="py-2 px-3 text-right text-[#3F8A55] font-medium">${r.interventionCompletes}</td>
+                        <td class="py-2 px-3 text-right text-amber-700">${r.interventionAbandons}</td>
+                        <td class="py-2 px-3 text-right">${rate}</td>
+                        <td class="py-2 px-3 text-right">${r.noSessionOpens}</td>
+                        <td class="py-2 px-3 text-right">${r.paywallViews}</td>
+                        <td class="py-2 px-3 text-right">${r.purchaseClicks}</td>
+                        <td class="py-2 px-3 text-right text-[#3F8A55] font-medium">${r.purchaseInitial}</td>
+                        <td class="py-2 px-3 text-right text-blue-700">${r.purchaseRenewal}</td>
+                        <td class="py-2 pl-3 text-right text-stone-600">${r.purchaseRestore}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // Initial load: default to last 14 days
+        applyQuickRange('14');
+        setInterval(fetchData, 60000);
     </script>
 </body>
 </html>
